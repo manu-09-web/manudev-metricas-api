@@ -1,0 +1,31 @@
+Métricas de manu.dev - pruebas con curl (en PowerShell usar curl.exe)
+Antes: Métricas corriendo en el 8002. Correr los comandos dentro de esta carpeta.
+Ojo: con STORAGE=memory los datos se borran al apagar el servidor.
+
+1. Salud
+curl.exe -i http://localhost:8002/health
+
+2. Simular una visita al post kotlin-compose del blog (sale 202 y "aceptados": 1)
+curl.exe -i -X POST http://localhost:8002/v1/collect -H "Content-Type: application/json" -H "Origin: http://localhost:4321" --data "@prueba-visita-blog.json"
+
+3. Métricas reales de esa entrada (el id es el slug del CMS)
+curl.exe -i http://localhost:8002/api/v1/documents/kotlin-compose/metrics
+
+4. Visita de prueba en el navegador (cuenta una visita al sitio demo)
+http://localhost:8002/v1/demo
+
+5. Consultas GraphQL: abrir en el navegador y usar el botón Play
+http://localhost:8002/v1/query
+
+{
+  trafico(sitioSlug: "blog-manudev", desde: "2026-11-01T00:00:00Z", hasta: "2026-12-01T00:00:00Z") {
+    pageviews
+    sesiones
+    visitantesUnicosEstimados
+    porRuta { clave valor }
+  }
+}
+
+Errores
+6. Clave que no existe: 401 CLAVE_INVALIDA
+curl.exe -i -X POST http://localhost:8002/v1/collect -H "Content-Type: application/json" -H "Origin: http://localhost:4321" --data "{\"key\":\"pk_live_falsa_123\",\"events\":[{\"path\":\"/\"}]}"

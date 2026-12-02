@@ -1,0 +1,62 @@
+sites:
+  - slug: demo
+    name: Demo local
+    type: laboratorio
+    timezone: UTC
+    tags: [demo]
+    domains:
+      - host: localhost:8002
+        type: temporal
+        environment: local
+        canonical: true
+    channels:
+      - type: beacon
+        origin_mode: exact
+        origins:
+          - http://localhost:8002
+        environments: [local]
+        key_ref: env:DEV_BEACON_KEY
+
+  - slug: blog-manudev
+    name: Blog de manu.dev
+    type: propia
+    timezone: America/Mexico_City
+    tags: [blog]
+    domains:
+      - host: manudev-blog.vercel.app
+        type: plataforma
+        environment: production
+        canonical: true
+      - host: 127.0.0.1:8001
+        type: temporal
+        environment: local
+        canonical: false
+    channels:
+      - type: beacon
+        origin_mode: exact
+        # El blog en Vercel (lo sube el Generador) y la copia local en http://127.0.0.1:8001/sitio/
+        origins:
+          - https://manudev-blog.vercel.app
+          - http://127.0.0.1:8001
+          - http://localhost:4321
+        environments: [production, local]
+        key_ref: env:BLOG_BEACON_KEY
+
+  - slug: landing-manudev
+    name: Landing de manu.dev
+    type: propia
+    timezone: America/Mexico_City
+    tags: [landing, quarto]
+    domains:
+      - host: manu-09-web.github.io
+        type: plataforma
+        environment: production
+        canonical: true
+    channels:
+      - type: beacon
+        origin_mode: exact
+        origins:
+          - https://manu-09-web.github.io
+        environments: [production]
+        path_prefix: /MiWebQuarto
+        key_ref: env:LANDING_BEACON_KEY
