@@ -36,13 +36,28 @@
 
 ## PASO 3 DE 6: Modelado de Datos e Invariantes
 
-Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el sistema) y `@` no cambia después de crearse.
+Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
 
 ### Entidad: `Propiedad`
 
 **Estados:** `ACTIVO`, `PAUSADO` o `ARCHIVADO`.
 
-**Atributos:** `id` (!#@ String), `slug` (!@ String), `nombre` (! String), `tipo` (? Enum), `zona_horaria` (? String), `estado` (!# Enum), `estado_verificacion` (!# Enum), `retencion_eventos_dias` (? Integer), `retencion_agregados_meses` (? Integer), `dominio_canonico_id` (?# String), `etiquetas` (? List[0..N]), `creado_en` (!#@ Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `id` | String | `! # @` | Identificador del sitio |
+| `slug` | String | `! @` | Nombre corto y único del sitio |
+| `nombre` | String | `!` | Nombre del sitio |
+| `tipo` | Enum | `?` | Si es propio, ajeno o de prueba |
+| `zona_horaria` | String | `?` | Con cuál se calculan los días |
+| `estado` | Enum | `! #` | Si está activo, pausado o archivado |
+| `estado_verificacion` | Enum | `! #` | Si ya se verificó que el sitio es de uno |
+| `retencion_eventos_dias` | Integer | `?` | Cuántos días conservar las visitas |
+| `retencion_agregados_meses` | Integer | `?` | Cuántos meses conservar los totales |
+| `dominio_canonico_id` | String | `? #` | Su dominio principal |
+| `etiquetas` | List[0..N] | `?` | Palabras para clasificarlo |
+| `creado_en` | Timestamp | `! # @` | Cuándo se registró |
 
 - **Invariante 1:** El `slug` no se repite.
 - **Invariante 2:** Solo un sitio `ACTIVO` recibe visitas.
@@ -53,7 +68,21 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 **Estados:** `PENDIENTE`, `VERIFICADO` o `RETIRADO`.
 
-**Atributos:** `id` (!#@ String), `propiedad_id` (!@ String), `host` (! String), `tipo` (? Enum), `estado` (!# Enum), `es_canonico` (? Boolean), `entorno` (? Enum), `vigente_desde` (!# Timestamp), `vigente_hasta` (?# Timestamp), `metodo_verificacion` (? String), `creado_en` (!#@ Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `id` | String | `! # @` | Identificador del dominio |
+| `propiedad_id` | String | `! @` | Sitio al que pertenece |
+| `host` | String | `!` | La dirección, por ejemplo manudev-blog.vercel.app |
+| `tipo` | Enum | `?` | Qué clase de dominio es |
+| `estado` | Enum | `! #` | Si está pendiente, verificado o retirado |
+| `es_canonico` | Boolean | `?` | Si es el principal del sitio |
+| `entorno` | Enum | `?` | Producción, vista previa o local |
+| `vigente_desde` | Timestamp | `! #` | Desde cuándo se usa |
+| `vigente_hasta` | Timestamp | `? #` | Cuándo se retiró |
+| `metodo_verificacion` | String | `?` | Cómo se verificó |
+| `creado_en` | Timestamp | `! # @` | Cuándo se registró |
 
 - **Invariante 1:** Un sitio tiene como máximo un dominio canónico (el principal).
 - **Invariante 2:** Un dominio de tipo `PREVIEW` no puede ser canónico.
@@ -64,7 +93,22 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 **Estados:** `ACTIVO`, `DEGRADADO` o `INACTIVO`.
 
-**Atributos:** `id` (!#@ String), `propiedad_id` (!@ String), `tipo` (!@ Enum), `estado` (!# Enum), `clave_publica_hash` (?# String), `clave_publica_prefijo` (?# String), `modo_origen` (? Enum), `origenes_permitidos` (? List[0..N]), `entornos_permitidos` (? List[0..N]), `path_prefix` (? String), `ultima_senal_en` (?# Timestamp), `creado_en` (!#@ Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `id` | String | `! # @` | Identificador del canal |
+| `propiedad_id` | String | `! @` | Sitio al que pertenece |
+| `tipo` | Enum | `! @` | De dónde recibe los datos |
+| `estado` | Enum | `! #` | Si está funcionando |
+| `clave_publica_hash` | String | `? #` | Hash de la clave |
+| `clave_publica_prefijo` | String | `? #` | Primeros 12 caracteres de la clave, para reconocerla |
+| `modo_origen` | Enum | `?` | Cómo se revisa desde dónde llegan las visitas |
+| `origenes_permitidos` | List[0..N] | `?` | Direcciones que pueden mandar visitas |
+| `entornos_permitidos` | List[0..N] | `?` | Entornos que pueden mandar visitas |
+| `path_prefix` | String | `?` | Si se llena, solo acepta páginas que empiecen con esa ruta |
+| `ultima_senal_en` | Timestamp | `? #` | Última vez que recibió algo |
+| `creado_en` | Timestamp | `! # @` | Cuándo se creó |
 
 - **Invariante 1:** Un sitio tiene un solo canal de cada tipo.
 - **Invariante 2:** De la clave pública solo se guardan su hash y sus primeros 12 caracteres. La clave completa se muestra una vez, al crear el canal.
@@ -72,7 +116,29 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 ### Entidad: `EventoNavegacion`
 
-**Atributos:** `id_evento` (!@ String; si no llega, lo genera el sistema), `propiedad_id` (!#@ String), `canal_id` (!#@ String), `host` (! String), `entorno` (!# Enum), `tipo` (! Enum), `ocurrio_en` (! Timestamp), `path` (! String), `ruta_patron` (!# String), `referrer` (? String), `utm` (? Object), `dispositivo` (!# String), `clave_sesion` (!# String), `clave_visitante` (!# String), `duracion_ms` (? Integer), `profundidad_scroll` (? Float), `web_vitals` (? Object), `metadatos` (? Object), `creado_en` (!#@ Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `id_evento` | String | `! @` | Identificador del evento. Si no llega, lo genera el sistema |
+| `propiedad_id` | String | `! # @` | Sitio donde pasó |
+| `canal_id` | String | `! # @` | Canal por el que llegó |
+| `host` | String | `!` | Dirección donde pasó |
+| `entorno` | Enum | `! #` | Producción, vista previa o local |
+| `tipo` | Enum | `!` | Qué pasó: una vista, un clic, una descarga, etc. |
+| `ocurrio_en` | Timestamp | `!` | Cuándo pasó |
+| `path` | String | `!` | Ruta de la página |
+| `ruta_patron` | String | `! #` | Ruta ya limpia, para agrupar las vistas |
+| `referrer` | String | `?` | De qué página venía |
+| `utm` | Object | `?` | Datos de campaña que trae el enlace |
+| `dispositivo` | String | `! #` | Móvil, tablet o escritorio |
+| `clave_sesion` | String | `! #` | Hash de la sesión |
+| `clave_visitante` | String | `! #` | Hash del visitante |
+| `duracion_ms` | Integer | `?` | Cuánto tiempo duró, en milisegundos |
+| `profundidad_scroll` | Float | `?` | Hasta dónde bajó en la página, de 0 a 1 |
+| `web_vitals` | Object | `?` | Medidas de velocidad de la página |
+| `metadatos` | Object | `?` | Tamaño de pantalla e idioma |
+| `creado_en` | Timestamp | `! # @` | Cuándo se guardó |
 
 - **Invariante 1:** Un evento con el mismo `id_evento` se cuenta una sola vez, aunque el navegador lo reenvíe.
 - **Invariante 2:** No se aceptan eventos de hace más de 30 días ni de más de 5 minutos en el futuro.
@@ -81,7 +147,22 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 ### Objeto: `Trafico`
 
-**Atributos:** `desde`, `hasta`, `grano`, `pageviews`, `sesiones`, `visitantes_unicos_estimados`, `por_ruta[]`, `por_host[]`, `por_referrer[]`, `serie[]`, `procedencia{}`, `cobertura[]` (todos !#).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `desde` | Timestamp | `! #` | Inicio del periodo |
+| `hasta` | Timestamp | `! #` | Fin del periodo |
+| `grano` | Enum | `! #` | Si se agrupa por hora o por día |
+| `pageviews` | Integer | `! #` | Total de vistas |
+| `sesiones` | Integer | `! #` | Total de sesiones |
+| `visitantes_unicos_estimados` | Integer | `! #` | Visitantes aproximados |
+| `por_ruta` | List[0..N] | `! #` | Vistas de cada página |
+| `por_host` | List[0..N] | `! #` | Vistas de cada dirección |
+| `por_referrer` | List[0..N] | `! #` | Vistas según de dónde llegaron |
+| `serie` | List[0..N] | `! #` | Vistas y sesiones de cada hora o día |
+| `procedencia` | Object | `! #` | De dónde salieron los datos y hasta cuándo llegan |
+| `cobertura` | List[0..N] | `! #` | Qué métricas se pueden medir y cuáles no |
 
 - **Invariante 1:** Solo los eventos `PAGEVIEW` cuentan como vistas.
 - **Invariante 2:** El identificador del visitante cambia cada día en su navegador. Si alguien regresa otro día se cuenta otra vez, por eso el número de visitantes es aproximado.
