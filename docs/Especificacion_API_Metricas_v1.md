@@ -4,9 +4,9 @@
 
 ## PASO 1 DE 6: Contexto y Objetivo General
 
-**Servicio:** API de Métricas (`manudev-metricas-api`). Está hecha con FastAPI, GraphQL (Strawberry) y PostgreSQL, y parte del proyecto que nos dio el profesor.
+**Servicio:** API de Métricas (`manudev-metricas-api`). Está hecha con FastAPI, GraphQL (Strawberry) y PostgreSQL, a partir del proyecto proporcionado por el profesor.
 
-**Objetivo:** Esta API cuenta las visitas de mi blog. Cada página le avisa cuando alguien entra, ella lo guarda sin saber quién es la persona y después entrega los totales: vistas, sesiones, visitantes, vistas por día y de dónde llegaron. Esos datos se ven en el panel del CMS.
+**Objetivo:** Recibir las visitas del blog, guardarlas sin identificar a las personas y entregar los totales al panel del CMS: vistas, sesiones, visitantes, vistas por día y de dónde llegaron.
 
 **Límites (No hace):**
 
@@ -36,7 +36,7 @@
 
 ## PASO 3 DE 6: Modelado de Datos e Invariantes
 
-Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
+Símbolos: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
 
 ### Entidad: `Propiedad`
 
@@ -344,33 +344,42 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no camb
 | **Vercel** | Soporte (alojamiento) | Mantener la API en línea. | 2 |
 | **Administrador** | Operador | Cuidar la `X-Admin-Key` y registrar los sitios nuevos. | 3 |
 
-## Anexo A: Cómo está organizado el código
+## Anexo A: Organización del código por capas
 
-Dejé la organización que ya traía el proyecto. Está dividido en módulos, y cada módulo tiene las mismas capas:
+El proyecto está dividido en módulos y cada módulo tiene las mismas capas.
 
-- `app/entrypoints/` recibe las peticiones REST y GraphQL. Son como los controllers.
-- `app/modules/*/application/` aplica las reglas del Paso 3. Son como los services.
-- `app/modules/*/persistence/` lee y guarda los datos. Son como los repositories, y el archivo `repository.py` es el contrato.
-- `app/modules/*/domain/` tiene cómo son los datos. Son como los models.
-- `app/bootstrap/` lee la configuración, conecta las piezas y registra los sitios iniciales.
-- `app/shared/` tiene lo que usan todos: errores, fechas, hashes y la conexión.
+| Capa | Carpeta | Responsabilidad | Equivale a |
+|---|---|---|---|
+| Entrada | `app/entrypoints/` | Recibe la petición REST o GraphQL. | Controller |
+| Aplicación | `app/modules/*/application/` | Aplica las invariantes del Paso 3. | Service |
+| Persistencia | `app/modules/*/persistence/` | Lee y escribe los datos. | Repository |
+| Dominio | `app/modules/*/domain/` | Define cómo son los datos. | Model |
+| Armado | `app/bootstrap/` | Conecta las piezas y registra los sitios iniciales. | Configuración |
 
-De los módulos, manu.dev usa dos: `properties`, donde están los sitios, dominios y canales, y `navigation`, donde están las visitas y los reportes. Los otros (`edge`, `agents`, `alerts`, `synthetic` e `integrations`) ya venían en el proyecto y los dejé.
+| Módulo | Qué contiene | Se usa en manu.dev |
+|---|---|---|
+| `properties` | Sitios, dominios y canales | Sí |
+| `navigation` | Visitas y reportes | Sí |
+| `edge` | Visitas registradas por un servidor | No |
+| `agents` | Robots conocidos | No |
+| `alerts` | Reglas y avisos | No |
+| `synthetic` | Pruebas de disponibilidad | No |
+| `integrations` | Datos de otros servicios | No |
 
-Por ejemplo, cuando llega una visita, `routes.py` la recibe y se la pasa a `NavigationService`, que revisa la clave, el origen y el límite por minuto. Si todo está bien, `PostgresEventoRepository` la guarda.
+**Tablas:** `propiedades`, `dominios`, `canales_captura` y `eventos_navegacion` (en `app/shared/postgres.py`).
 
-Las tablas son `propiedades`, `dominios`, `canales_captura` y `eventos_navegacion`, y están en `app/shared/postgres.py`.
+## Anexo B: Diferencias con el proyecto original
 
-## Anexo B: Qué cambió del proyecto original
+| Proyecto original | Lo implementado | Motivo |
+|---|---|---|
+| Guarda en MongoDB o en memoria | PostgreSQL para sitios, dominios, canales y visitas | Es la misma base que usa el CMS |
+| Las métricas de una entrada son números fijos | Se calculan con las visitas reales | Mostrar datos verdaderos |
+| No hay resumen del sitio por REST | Ruta 5 | Lo necesita el dashboard del panel |
+| Solo el sitio de demostración | También `blog-manudev` y `landing-manudev` | Medir los sitios de manu.dev |
 
-- **Base de datos:** guardaba en MongoDB o en memoria. Agregué PostgreSQL para los sitios, dominios, canales y visitas, porque es lo mismo que usa el CMS.
-- **Métricas de una entrada:** la ruta regresaba números fijos. Ahora cuenta las visitas reales.
-- **Resumen del sitio:** no había una ruta REST para eso y el dashboard del panel la necesitaba, así que agregué la ruta 5.
-- **Sitios:** solo venía uno de demostración. Registré también `blog-manudev` y `landing-manudev`.
+**Limitaciones:**
 
-Lo que todavía le falta:
-
-- Los módulos que no uso guardan en memoria, así que en Vercel sus datos se pierden.
-- El límite de peticiones también se cuenta en memoria, y cada instancia del servidor lleva su propia cuenta.
-- Cada sitio tiene guardado cuántos días conservar las visitas, pero todavía no hay un proceso que borre las viejas.
-- Las consultas no piden token, así que quien tenga la dirección puede ver los totales.
+- Los módulos que no se usan guardan en memoria, así que en Vercel sus datos se pierden.
+- El límite de peticiones se cuenta en memoria, por separado en cada instancia del servidor.
+- Todavía no hay un proceso que borre las visitas viejas.
+- Las consultas no piden token.
