@@ -11,7 +11,7 @@ from pydantic import BaseModel
 router = APIRouter(prefix="/documents", tags=["documents-metrics"])
 
 SITIO_BLOG = "blog-manudev"
-# Cómo se ve la dirección de una entrada en el blog de Astro
+# Cómo se ve la dirección de una entrada en el blog
 RUTA_ENTRADA = "/blog/{slug}"
 
 

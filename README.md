@@ -1,177 +1,117 @@
-# Metrics Collector & Retriever (metrics-collector-retriever)
+# manu.dev · API de Métricas
 
-Plataforma privada y autónoma de observación web y analítica respetuosa de la privacidad: captura eventos mediante balizas ligeras (beacons), ingesta tráfico desde edge workers, clasifica visitas de agentes e inteligencias artificiales, emite alertas automáticas (Telegram, Discord, webhooks) y provee superficies de consulta mediante GraphQL y REST.
+Servicio hecho con **FastAPI**, **GraphQL** (Strawberry) y **PostgreSQL** que cuenta las visitas del blog sin identificar a las
+personas y entrega los resultados al panel del CMS.
+Parte del proyecto de métricas proporcionado por el profesor y conserva su organización por **módulos y capas**.
 
----
-## Adaptación para manu.dev
+- **En línea:** https://manudev-metricas-api.vercel.app/health
+- **Documentación de la API:** [PDF](docs/Especificacion_API_Metricas_v1.pdf) · [Markdown](docs/Especificacion_API_Metricas_v1.md)
+- **API del CMS:** [manudev-cms-api](https://github.com/manu-09-web/manudev-cms-api)
 
-Corre en el puerto **8002** (el 8000 es del CMS y el 8001 del Generador) y por ahora guarda en memoria (`STORAGE=memory`).
+| Puerto | Clave de administración | Base de datos |
+|---|---|---|
+| 8002 | variable `ADMIN_API_KEY` (encabezado `X-Admin-Key`) | PostgreSQL (variable `DATABASE_URL`) o memoria |
 
-| Archivo | Qué se cambió |
-| :--- | :--- |
-| `.env` / `.env.example` | Puerto 8002, orígenes permitidos (blog y landing) y claves del blog y la landing |
-| `app/bootstrap/settings.py` | Se agregaron `blog_beacon_key` y `landing_beacon_key` |
-| `config/bootstrap.yaml` | Sitios registrados: `demo`, `blog-manudev` y `landing-manudev` |
-| `app/entrypoints/query/rest/document_metrics.py` | Antes daba números fijos; ahora cuenta las visitas reales de una entrada del blog |
+## Estructura
 
-`GET /api/v1/documents/{slug}/metrics` usa el slug de la entrada del CMS y busca las visitas de `/blog/{slug}`.
+Cada petición recorre las capas en orden: **entrypoint → application → persistence**, y todas usan el **domain**.
 
-Para que el blog mande visitas, en su plantilla de Astro va:
+| Capa | Qué hace | Equivale a |
+|---|---|---|
+| `app/entrypoints/` | Recibe la petición (REST o GraphQL) y llama al servicio | Controllers |
+| `app/modules/*/application/` | Aplica las reglas | Services |
+| `app/modules/*/persistence/` | Lee y escribe los datos. `repository.py` es el contrato | Repositories |
+| `app/modules/*/domain/` | Cómo son los datos | Models |
 
-    <script defer src="URL-DE-METRICAS/v1/beacon.js" data-key="CLAVE-DEL-BLOG" data-site="blog-manudev"></script>
-
-Las pruebas están en `pruebas-curl.txt`.
-
----
-
-
-## Características Principales
-
-- **Observación Multi-Sitio Desacoplada:** Trata los dominios como alias dinámicos y los sitios mediante identificadores canónicos (slug).
-- **Baliza Universal Ultraligera (/v1/beacon.js):** Script optimizado que no utiliza cookies invasivas y anonimiza IPs mediante hashes con salt.
-- **Clasificación Automática de Bots y Agentes de IA:** Detección de rastreadores, indexadores y agentes de IA con almacenamiento de evidencia forense.
-- **Doble Superficie de Consulta:**
-  - **GraphQL (/v1/query):** Consultas tipadas flexibles con procedencia, nivel de completitud y frescura del dato.
-  - **REST (/api/v1/documents/{id}/metrics):** Endpoint de alto rendimiento para pasamanos y lectura analítica instantánea de documentos.
-- **Persistencia Flexible (Zero-Setup):** Soporta ejecución en memoria sin infraestructura (STORAGE=memory) o persistencia distribuida en MongoDB (STORAGE=mongo).
-- **Sistema de Alertas Antirruido:** Evaluación de reglas de tráfico anómalo con despacho hacia canales de notificación externos.
-
----
-
-## Instalación y Despliegue
-
-Este repositorio es totalmente autónomo y puede ejecutarse bajo cualquiera de los siguientes 3 escenarios:
-
-### Escenario 1: Python Nativo con Uvicorn (Desarrollo Local)
-
-Ideal para desarrollo local. Por defecto, puede correr en modo memoria sin necesidad de levantar bases de datos externas.
-
-```bash
-# 1. Clonar el repositorio y entrar al directorio
-git clone <url-del-repositorio> metrics-collector-retriever
-cd metrics-collector-retriever
-
-# 2. Crear y activar entorno virtual (Python 3.12+ recomendado)
-python -m venv .venv
-
-# En Windows:
-.\.venv\Scripts\activate
-# En Linux / macOS:
-source .venv/bin/activate
-
-# 3. Instalar dependencias en modo editable
-pip install -e ".[dev]"
-
-# 4. Configurar variables de entorno iniciales
-# En Windows:
-Copy-Item .env.example .env
-# En Linux / macOS:
-cp .env.example .env
-
-# 5. Iniciar el servidor (Puerto 8000 por defecto)
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+metrics-navigation/
+├── app/
+│   ├── main.py                        ← arma la app y registra las rutas
+│   ├── bootstrap/
+│   │   ├── settings.py                ← variables de entorno
+│   │   ├── container.py               ← conecta servicios con repositorios
+│   │   └── seed.py                    ← registra los sitios iniciales
+│   ├── entrypoints/
+│   │   ├── ingest/rest/routes.py      ← recibe las visitas
+│   │   └── query/
+│   │       ├── rest/                  ← document_metrics.py y site_summary.py
+│   │       └── graphql/               ← queries, mutations, types, schema
+│   ├── modules/                       ← cada uno con application/ domain/ persistence/
+│   │   ├── properties/                ← sitios, dominios y canales      (lo usa manu.dev)
+│   │   ├── navigation/                ← visitas y reportes              (lo usa manu.dev)
+│   │   ├── edge/                      ← visitas registradas por un servidor
+│   │   ├── agents/                    ← robots conocidos
+│   │   ├── alerts/                    ← reglas y avisos
+│   │   ├── synthetic/                 ← pruebas de disponibilidad
+│   │   └── integrations/              ← datos de otros servicios
+│   ├── shared/                        ← errores, fechas, hashes y conexión
+│   └── static/beacon.js               ← script que carga el blog
+├── config/bootstrap.yaml              ← sitios: demo, blog-manudev y landing-manudev
+├── docs/                              ← especificación de la API y documentos del proyecto original
+├── tests/
+├── pruebas-curl.txt
+├── index.py                           ← entrada en Vercel
+├── run.py                             ← entrada en local
+├── Dockerfile   docker-compose.yml
+└── requirements.txt   pyproject.toml
 ```
 
-- GraphiQL interactivo: http://localhost:8000/v1/query
-- Página de prueba con baliza activa: http://localhost:8000/v1/demo
-- Health check: http://localhost:8000/health
+`properties` y `navigation` guardan en PostgreSQL. Los demás módulos guardan en memoria, así que sus datos se pierden al reiniciar.
 
----
-
-### Escenario 2: WSLC (Windows Subsystem for Linux Containers)
-
-Construcción y ejecución nativa en contenedores de WSL mediante la herramienta de Microsoft wslc, sin Docker Desktop:
+## Instalar y correr
 
 ```powershell
-# 1. Situarse en la carpeta del repositorio
-cd metrics-collector-retriever
-
-# 2. Construir la imagen de contenedor
-wslc build -t metrics-collector:latest .
-
-# 3. Opción A: Ejecutar contenedor con almacenamiento en memoria (Zero-Setup)
-wslc run -d --name metrics-service -p 8000:8000 -e APP_ENV=local -e STORAGE=memory -e APP_PORT=8000 metrics-collector:latest
-
-# 3. Opción B: Ejecutar con MongoDB en WSLC
-# wslc run -d --name mongo -p 27017:27017 mongo:7
-# wslc run -d --name metrics-service -p 8000:8000 -e STORAGE=mongo -e MONGO_URI=mongodb://localhost:27017 metrics-collector:latest
-
-# 4. Consultar logs y estado
-wslc list
-wslc logs metrics-service
-
-# 5. Detener y remover contenedor
-wslc stop metrics-service
-wslc remove metrics-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+Copy-Item .env.example .env
+python run.py
 ```
 
----
+Con `STORAGE=memory` funciona sin base de datos, pero las visitas se borran al apagarlo. Para guardarlas, pon en `.env`
+`STORAGE=postgres` y tu `DATABASE_URL`. **El `.env` no se sube a GitHub.**
 
-### Escenario 3: Docker / Docker Compose
+Página de prueba: http://localhost:8002/v1/demo · GraphQL: http://localhost:8002/v1/query · Pruebas: `pruebas-curl.txt`.
 
-Para despliegues basados en contenedores Docker estándar:
+## Rutas
 
-#### Usando Docker Compose autónomo (Servicio + MongoDB):
-```bash
-cd metrics-collector-retriever
-docker-compose up -d --build
+| # | Método y ruta | Qué hace | Pide |
+|---|---|---|---|
+| 1 | `GET /v1/beacon.js` | Script que carga cada página del blog | — |
+| 2 | `POST /v1/collect` | Recibir visitas | Clave pública |
+| 3 | `POST /v1/collect/edge` | Recibir visitas desde un servidor | Clave pública `EDGE` |
+| 4 | `GET /api/v1/documents/{slug}/metrics` | Vistas, sesiones y visitantes de una entrada | — |
+| 5 | `GET /api/v1/sites/{sitio}/summary?days=` | Resumen del sitio: por día, por ruta y de dónde llegan | — |
+| 6 | `POST /v1/query` | Consultas GraphQL | — |
+| 7 | `POST /v1/query` (mutaciones) | Registrar sitios, dominios, canales, etc. | `X-Admin-Key` |
+| 8 | `GET /health` | Saber si está encendida y dónde guarda | — |
+| 9 | `GET /v1/demo` | Página de prueba | — |
+
+## Cómo se cuentan las visitas
+
+El [Generador](https://github.com/manu-09-web/manudev-generador-api) agrega esta etiqueta a cada página del blog:
+
+```html
+<script defer src="URL-DE-METRICAS/v1/beacon.js" data-key="CLAVE-DEL-BLOG" data-site="blog-manudev"></script>
 ```
 
-#### Usando Docker CLI directo (Modo Memoria):
-```bash
-cd metrics-collector-retriever
-docker build -t metrics-collector:latest .
-docker run -d --name metrics-app -p 8000:8000 -e STORAGE=memory -e APP_ENV=production -e APP_PORT=8000 metrics-collector:latest
-```
+No usa cookies. La sesión y el visitante son identificadores al azar que se guardan como hash, y el del visitante cambia cada día.
 
----
+## Variables de entorno
 
-## Configuración y Variables de Entorno
+| Variable | Para qué |
+|---|---|
+| `APP_ENV` | `local` o `production` |
+| `STORAGE` | `memory`, `postgres` o `mongo` |
+| `DATABASE_URL` | Conexión a PostgreSQL |
+| `ADMIN_API_KEY` | Clave para las mutaciones |
+| `IP_HASH_SALT` | Sal secreta de los hashes |
+| `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | Desde qué sitios se puede llamar a la API |
+| `BLOG_BEACON_KEY`, `LANDING_BEACON_KEY`, `DEV_BEACON_KEY` | Clave pública de cada sitio |
+| `BEACON_RATE_LIMIT_PER_MINUTE` | Límite de lotes por minuto |
 
-El archivo .env permite controlar los adaptadores de almacenamiento y seguridad:
+## Pruebas
 
-| Variable | Valor por Defecto | Descripción |
-| :--- | :--- | :--- |
-| APP_PORT | 8000 | Puerto HTTP donde escucha el servicio |
-| APP_ENV | local | Entorno de ejecución (local, production) |
-| STORAGE | auto / memory | Adaptador de persistencia: memory (en memoria), mongo (MongoDB) o auto |
-| MONGO_URI | mongodb://localhost:27017 | Cadena de conexión al servidor MongoDB si se usa STORAGE=mongo |
-| MONGO_DB | metrics | Nombre de la base de datos MongoDB |
-| ADMIN_API_KEY | dev-admin-key | Clave requerida en el encabezado X-Admin-Key para mutaciones administrativas |
-| IP_HASH_SALT | dev-salt-change-me | Sal secreta utilizada para anonimizar direcciones IP |
-| CORS_ORIGINS | * | Orígenes web autorizados para el envío de balizas |
-
----
-
-## Puertas de Acceso y Endpoints
-
-### Ingesta y Captura
-- `GET /v1/beacon.js`: Script JavaScript universal para rastreo en clientes web.
-- `POST /v1/collect`: Ingesta masiva de eventos de navegación emitidos por la baliza.
-- `POST /v1/collect/edge`: Ingesta de registros y visitas capturadas desde CDNs o edge workers.
-- `GET /v1/demo`: Interfaz visual con la baliza inyectada para pruebas de captura en vivo.
-
-### Consulta de Métricas y Analítica
-- `GET/POST /v1/query`: Superficie GraphQL para consultas avanzadas de sitios, tráfico, agentes y alertas.
-- `GET /api/v1/documents/{document_id}/metrics`: Endpoint REST de pasamanos analítico en tiempo real que entrega métricas clave de documentos (views_total, unique_visitors, avg_dwell_time_sec, bounce_rate_bp, etc.).
-- `GET /health`: Endpoint de diagnóstico y salud del servicio.
-
----
-
-## Pruebas Automatizadas
-
-```bash
-cd metrics-collector-retriever
+```powershell
 pytest tests -q
 ```
-*Las pruebas utilizan adaptadores mock en memoria y no requieren MongoDB ni servicios externos activos.*
-
----
-
-## Documentación de Arquitectura
-
-Para un análisis detallado del diseño de dominio y decisiones arquitectónicas:
-- [`docs/modelo-conceptual.md`](docs/modelo-conceptual.md): Modelo canónico, dominio, métricas y ADRs.
-- [`docs/arquitectura-n-tiers.md`](docs/arquitectura-n-tiers.md): Organización del código por capas y puertos.
-- [`docs/snippet-universal.md`](docs/snippet-universal.md): Guía de instalación de la baliza web.
-- [`docs/alertas.md`](docs/alertas.md): Configuración de alertas en Telegram y Discord.
