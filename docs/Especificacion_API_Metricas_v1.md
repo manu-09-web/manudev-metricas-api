@@ -4,18 +4,18 @@
 
 ## PASO 1 DE 6: Contexto y Objetivo General
 
-**Servicio:** API de Métricas (`manudev-metricas-api`), hecha con FastAPI, GraphQL (Strawberry) y PostgreSQL a partir del proyecto proporcionado por el profesor.
+**Servicio:** API de Métricas (`manudev-metricas-api`). Está hecha con FastAPI, GraphQL (Strawberry) y PostgreSQL, y parte del proyecto que nos dio el profesor.
 
-**Objetivo:** Recibir las visitas del blog, guardarlas sin identificar a las personas y entregar los resultados por entrada y por sitio: vistas, sesiones, visitantes estimados, vistas por día y de dónde llegan.
+**Objetivo:** Esta API cuenta las visitas de mi blog. Cada página le avisa cuando alguien entra, ella lo guarda sin saber quién es la persona y después entrega los totales: vistas, sesiones, visitantes, vistas por día y de dónde llegaron. Esos datos se ven en el panel del CMS.
 
 **Límites (No hace):**
 
-- No guarda ni muestra el contenido de las entradas: eso es del CMS.
+- No guarda el contenido de las entradas. Eso es del CMS.
 - No guarda nombres, correos ni direcciones IP de los lectores del blog.
 - No mide rebote, conversión ni anuncios.
-- No dibuja gráficas: solo entrega los datos que muestra el panel.
+- No hace gráficas. Solo da los datos y el panel los muestra.
 
-**Consumidores:** Páginas del blog (mandan visitas), API del CMS (consulta resultados para el panel), administrador (GraphQL) y monitor de disponibilidad.
+**Consumidores:** las páginas del blog, que mandan las visitas; la API del CMS, que pide los resultados; el administrador, que usa GraphQL, y un monitor que revisa si está encendida.
 
 ## PASO 2 DE 6: Glosario de Sustantivos del Dominio
 
@@ -24,11 +24,11 @@
 | `Propiedad` (Sitio) | Un sitio que se mide, por ejemplo el blog. | `id` y `slug` |
 | `Dominio` | Una dirección que pertenece a un sitio. | `id` |
 | `Canal` | Una forma de recibir datos de un sitio. El blog usa el canal `BEACON`. | `id` |
-| `Clave pública` | Texto que identifica al canal. Va dentro de la página, así que no es secreta. | — |
-| `Beacon` | El script `beacon.js` que cada página carga para avisar de una visita. | — |
+| `Clave pública` | Texto que identifica al canal. Va dentro de la página, así que no es secreta. | No lleva |
+| `Beacon` | El script `beacon.js` que cada página carga para avisar de una visita. | No lleva |
 | `EventoNavegacion` | Algo que pasó en una página: una vista, un clic de salida, una descarga, etc. | `id_evento` |
-| `Trafico` | Reporte calculado con los eventos de un periodo. No se guarda. | — |
-| `Cobertura` | Lista de qué métricas se pueden medir en un sitio y cuáles no. | — |
+| `Trafico` | Reporte calculado con los eventos de un periodo. No se guarda. | No lleva |
+| `Cobertura` | Lista de qué métricas se pueden medir en un sitio y cuáles no. | No lleva |
 | `VisitaEdge` | Petición registrada por un servidor, incluidos los robots. Hoy no se usa en manu.dev. | `id` |
 | `Agente` | Robot conocido, como el de un buscador. | `id` |
 | `ReglaAlerta` | Condición que se vigila para mandar un aviso. Hoy no se usa en manu.dev. | `id` |
@@ -36,7 +36,7 @@
 
 ## PASO 3 DE 6: Modelado de Datos e Invariantes
 
-*Simbología: `!` Obligatorio, `?` Opcional, `#` Solo lectura (lo genera el sistema), `@` Inmutable después de crearse.*
+Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el sistema) y `@` no cambia después de crearse.
 
 ### Entidad: `Propiedad`
 
@@ -84,7 +84,7 @@
 **Atributos:** `desde`, `hasta`, `grano`, `pageviews`, `sesiones`, `visitantes_unicos_estimados`, `por_ruta[]`, `por_host[]`, `por_referrer[]`, `serie[]`, `procedencia{}`, `cobertura[]` (todos !#).
 
 - **Invariante 1:** Solo los eventos `PAGEVIEW` cuentan como vistas.
-- **Invariante 2:** El identificador del visitante cambia cada día en su navegador. Por eso los visitantes son una estimación: quien regresa otro día cuenta de nuevo.
+- **Invariante 2:** El identificador del visitante cambia cada día en su navegador. Si alguien regresa otro día se cuenta otra vez, por eso el número de visitantes es aproximado.
 - **Invariante 3:** El periodo máximo es de 366 días; por hora, de 7 días.
 - **Invariante 4:** Un día sin visitas aparece con 0.
 
@@ -191,7 +191,7 @@
 
 | Consulta | Entra | Qué devuelve |
 |---|---|---|
-| `sitios` | — | Todos los sitios |
+| `sitios` | Nada | Todos los sitios |
 | `sitio` | `slug` | Un sitio o `null` |
 | `dominios` | `sitioSlug` | Los dominios de un sitio |
 | `canales` | `sitioSlug` | Los canales de un sitio, sin la clave completa |
@@ -256,44 +256,40 @@
 
 | Vecino | Rol | Obligación impuesta | Prio |
 |---|---|---|---|
-| **PostgreSQL (Neon)** | Soporte (fuente de verdad) | Guardar sitios, dominios, canales y eventos. | 1 |
+| **PostgreSQL (Neon)** | Soporte | Guardar sitios, dominios, canales y eventos. | 1 |
 | **Páginas del blog** | Productor | Cargar `beacon.js` con la clave y el sitio correctos, desde un origen permitido. | 1 |
 | **API del CMS** | Consumidor | Consultar por el slug de la entrada o del sitio y mostrar el error si Métricas no responde. | 2 |
 | **Generador** | Configurador | Poner la etiqueta del script en cada página que arma. | 2 |
 | **Vercel** | Soporte (alojamiento) | Mantener la API en línea. | 2 |
 | **Administrador** | Operador | Cuidar la `X-Admin-Key` y registrar los sitios nuevos. | 3 |
 
-## Anexo A: Organización del código por capas
+## Anexo A: Cómo está organizado el código
 
-El proyecto conserva la arquitectura original: está dividido en **módulos** y cada módulo en **capas**. Una petición las recorre en este orden: **entrypoint → application → persistence**.
+Dejé la organización que ya traía el proyecto. Está dividido en módulos, y cada módulo tiene las mismas capas:
 
-| Capa | Carpeta | Responsabilidad | Equivale a |
-|---|---|---|---|
-| Entrada | `app/entrypoints/` | Recibe REST o GraphQL y llama al servicio | Controller |
-| Aplicación | `app/modules/*/application/` | Aplica las reglas del Paso 3 | Service |
-| Persistencia | `app/modules/*/persistence/` | Lee y escribe en la base de datos. `repository.py` es el contrato | Repository |
-| Dominio | `app/modules/*/domain/` | Define cómo son los datos | Model |
-| Armado | `app/bootstrap/` | Lee la configuración, conecta las piezas y registra los sitios iniciales | — |
-| Común | `app/shared/` | Errores, fechas, hashes y conexión | — |
+- `app/entrypoints/` recibe las peticiones REST y GraphQL. Son como los controllers.
+- `app/modules/*/application/` aplica las reglas del Paso 3. Son como los services.
+- `app/modules/*/persistence/` lee y guarda los datos. Son como los repositories, y el archivo `repository.py` es el contrato.
+- `app/modules/*/domain/` tiene cómo son los datos. Son como los models.
+- `app/bootstrap/` lee la configuración, conecta las piezas y registra los sitios iniciales.
+- `app/shared/` tiene lo que usan todos: errores, fechas, hashes y la conexión.
 
-**Módulos que usa manu.dev:** `properties` (sitios, dominios y canales) y `navigation` (visitas y reportes). **Los demás:** `edge`, `agents`, `alerts`, `synthetic` e `integrations`.
+De los módulos, manu.dev usa dos: `properties`, donde están los sitios, dominios y canales, y `navigation`, donde están las visitas y los reportes. Los otros (`edge`, `agents`, `alerts`, `synthetic` e `integrations`) ya venían en el proyecto y los dejé.
 
-**Ejemplo, al recibir una visita:** `routes.py` recibe el lote; `NavigationService` revisa la clave, el origen y el límite y limpia los datos; `PostgresEventoRepository` los guarda.
+Por ejemplo, cuando llega una visita, `routes.py` la recibe y se la pasa a `NavigationService`, que revisa la clave, el origen y el límite por minuto. Si todo está bien, `PostgresEventoRepository` la guarda.
 
-**Tablas:** `propiedades`, `dominios`, `canales_captura` y `eventos_navegacion` (en `app/shared/postgres.py`).
+Las tablas son `propiedades`, `dominios`, `canales_captura` y `eventos_navegacion`, y están en `app/shared/postgres.py`.
 
-## Anexo B: Diferencias con el proyecto original
+## Anexo B: Qué cambió del proyecto original
 
-| Proyecto original | Lo implementado | Motivo |
-|---|---|---|
-| Guarda en MongoDB o en memoria | Se agregó PostgreSQL para sitios, dominios, canales y eventos | Usar la misma tecnología que el CMS y conservar las visitas |
-| Las métricas de un documento eran números fijos | Se calculan con las visitas reales de la entrada | Mostrar datos verdaderos en el panel |
-| No había resumen por REST | Se agregó la ruta 5 | El dashboard del panel la necesita |
-| Sitio de demostración | Se registraron también `blog-manudev` y `landing-manudev` | Medir los sitios de manu.dev |
+- **Base de datos:** guardaba en MongoDB o en memoria. Agregué PostgreSQL para los sitios, dominios, canales y visitas, porque es lo mismo que usa el CMS.
+- **Métricas de una entrada:** la ruta regresaba números fijos. Ahora cuenta las visitas reales.
+- **Resumen del sitio:** no había una ruta REST para eso y el dashboard del panel la necesitaba, así que agregué la ruta 5.
+- **Sitios:** solo venía uno de demostración. Registré también `blog-manudev` y `landing-manudev`.
 
-**Limitaciones conocidas:**
+Lo que todavía le falta:
 
-- Los módulos `edge`, `agents`, `alerts`, `synthetic` e `integrations` guardan en memoria, así que en Vercel sus datos no se conservan.
-- El límite de peticiones también se cuenta en memoria, por separado en cada instancia del servidor.
-- La retención se guarda como dato, pero todavía no hay un proceso que borre los eventos viejos.
-- Las consultas son públicas: quien conozca la dirección puede ver los totales de visitas.
+- Los módulos que no uso guardan en memoria, así que en Vercel sus datos se pierden.
+- El límite de peticiones también se cuenta en memoria, y cada instancia del servidor lleva su propia cuenta.
+- Cada sitio tiene guardado cuántos días conservar las visitas, pero todavía no hay un proceso que borre las viejas.
+- Las consultas no piden token, así que quien tenga la dirección puede ver los totales.
